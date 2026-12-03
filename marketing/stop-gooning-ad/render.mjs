@@ -30,9 +30,14 @@ if (stillsArg > -1) {
   process.exit(0);
 }
 
-const audio = path.join(out, 'soundtrack.wav');
+const music = path.join(out, 'soundtrack.wav'), voice = path.join(here, 'audio', 'voiceover.mp3');
 const args = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-'];
-if (existsSync(audio)) args.push('-i', audio, '-c:a', 'aac', '-b:a', '192k', '-shortest');
+if (existsSync(music) && existsSync(voice)) {
+  // narration on top, soundtrack tucked underneath
+  args.push('-i', music, '-i', voice, '-filter_complex',
+    '[1:a]volume=0.32[m];[2:a]volume=1.5,apad[v];[m][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]',
+    '-map', '0:v', '-map', '[a]', '-c:a', 'aac', '-b:a', '192k', '-shortest');
+} else if (existsSync(music)) args.push('-i', music, '-c:a', 'aac', '-b:a', '192k', '-shortest');
 args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'medium', '-movflags', '+faststart',
   path.join(out, '88risers-stop-gooning.mp4'));
 const ff = spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] });

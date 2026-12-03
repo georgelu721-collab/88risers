@@ -1,15 +1,22 @@
 """Synthesizes out/soundtrack.wav: a light beat plus pops, whooshes and stings
 timed to ad.html. No samples, just numpy. Re-run after changing the timeline."""
-import numpy as np, wave, os
+import numpy as np, wave, os, json, re
 
-SR, DUR = 44100, 39.0
+# storyboard time -> real time, from the same anchors ad.html uses
+SEGS = json.loads(re.search(r'=\s*(\[.*\]);', open('timeline.js').read(), re.S).group(1))
+AX = [0] + [s[2] for s in SEGS] + [37.2]
+AY = [0] + [s[0] for s in SEGS] + [SEGS[-1][1] + .2]
+def real(v):
+    return float(np.interp(v, AX, AY)) if v <= AX[-1] else AY[-1] + (v - AX[-1])
+
+SR, DUR = 44100, AY[-1] + 3.2
 N = int(SR * DUR)
 mix = np.zeros(N)
 rng = np.random.default_rng(88)
 
-def put(sig, t, gain=1.0):
-    i = int(t * SR)
-    if i >= N: return
+def put(sig, t, gain=1.0, raw=False):
+    i = int((t if raw else real(t)) * SR)
+    if i >= N or i < 0: return
     sig = sig[: N - i]
     mix[i:i + len(sig)] += sig * gain
 
@@ -46,17 +53,17 @@ snap = lambda: noise(.12, 30, 3) + tone(900, .12, 60) * .4
 bass_notes = [55, 55, 65.4, 49]          # A, A, C, G
 t = 0.0; bar = 0
 while t < DUR - 1.6:
-    club = t >= 24.2
+    club = t >= real(24.2)
     for b in range(4):
         tt = t + b * beat
         if tt >= DUR - 1.6: break
-        put(kick(), tt, .55 if club else .4)
-        if b in (1, 3): put(snap(), tt, .22)
-        for h in range(2): put(hat(), tt + h * beat / 2, .07 if not club else .1)
+        put(kick(), tt, .55 if club else .4, True)
+        if b in (1, 3): put(snap(), tt, .22, True)
+        for h in range(2): put(hat(), tt + h * beat / 2, .07 if not club else .1, True)
         f = bass_notes[bar % 4] * (2 if b == 2 else 1)
-        put(tone(f, beat * .8, 5, shape='sq'), tt, .13 if not club else .2)
+        put(tone(f, beat * .8, 5, shape='sq'), tt, .13 if not club else .2, True)
         if not club and b in (0, 2):     # marimba-ish pluck
-            put(tone(f * 4 * (1.5 if b == 2 else 1), .3, 14), tt + beat / 2, .09)
+            put(tone(f * 4 * (1.5 if b == 2 else 1), .3, 14), tt + beat / 2, .09, True)
     t += 4 * beat; bar += 1
 
 # --- timeline events (seconds, from ad.html) ---

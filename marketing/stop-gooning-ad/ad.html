@@ -17,12 +17,12 @@
   <img id="crest" src="../../public/crest.jpg" alt="">
   <svg id="fg" viewBox="0 0 1080 1920" width="1080" height="1920" xmlns="http://www.w3.org/2000/svg"></svg>
 </div>
+<script src="timeline.js"></script>
 <script>
 /* Every frame is a pure function of time: window.render(t) redraws the whole
    stage, so render.mjs can step through it frame by frame. Open this file in a
    browser to preview in real time. */
 
-const DURATION = 39.0;
 
 // ---------- palette ----------
 const C = {
@@ -226,25 +226,32 @@ function outside(bushShake = 0) {
 }
 const grassBlades = (() => { const r = rnd(9); let s = ''; for (let i = 0; i < 160; i++) { const x = r() * 1080, y = 1000 + r() * 920, h = 40 + r() * 70; s += `<path d="M${x | 0},${y | 0} q${(r() * 20 - 10) | 0},${-h / 2 | 0} ${(r() * 30 - 15) | 0},${-h | 0}" stroke="${r() > .5 ? '#5fa046' : '#8cc866'}" stroke-width="7" stroke-linecap="round" fill="none"/>`; } return s; })();
 
-// ---------- captions (start, end, text) ----------
-const CAPS = [
-  [0.15, 1.0, 'how to stop'], [1.0, 2.1, 'gooning.'],
-  [2.3, 2.95, 'send this'], [2.95, 3.75, 'to the gooner'], [3.75, 4.6, 'in your life.'],
-  [4.75, 5.3, 'you know'], [5.3, 6.1, 'who it is.'],
-  [6.3, 7.0, 'step one:'], [7.0, 7.8, 'put your phone'], [7.8, 8.9, 'in another room.'],
-  [9.05, 9.85, 'your arm still'], [9.85, 10.8, "won't stop."],
-  [11.0, 11.7, 'step two:'], [11.7, 12.6, 'tape oven mitts'], [12.6, 13.5, 'to your hands.'],
-  [13.65, 14.5, "it's slower,"], [14.5, 15.3, "but it's still"], [15.3, 16.2, 'going.'],
-  [16.4, 17.1, 'step three:'], [17.1, 18.2, 'go outside.'],
-  [18.35, 19.7, 'touch grass.'],
-  [19.9, 20.6, 'not like'], [20.6, 21.5, 'that.'],
-  [21.7, 22.4, 'step four:'], [22.4, 23.2, 'put that arm'], [23.2, 24.1, 'to work.'],
-  [24.3, 25.3, '88 Risers.'], [25.3, 26.5, 'arm wrestling club.'],
-  [26.7, 27.4, 'Rhodes.'], [27.4, 28.2, 'first Sunday'], [28.2, 29.1, 'of every month.'],
-  [29.25, 30.0, "it's free."], [30.0, 30.9, 'all levels.'],
-  [31.05, 31.7, 'one hand'], [31.7, 32.4, 'on the peg,'], [32.4, 33.0, 'one in'], [33.0, 33.8, 'the grip.'],
-  [34.0, 34.7, 'both hands'], [34.7, 35.5, 'on the table,'], [35.5, 36.1, 'where we can'], [36.1, 37.0, 'see them.'],
-];
+// ---------- narration timeline ----------
+// timeline.js lists each spoken line of audio/voiceover.mp3 as
+// [audio start, audio end, storyboard time it belongs to, caption chunks].
+// The storyboard below is written in its own clock; warp() maps real (audio)
+// time onto it so every scene lands on its line. Re-time by editing timeline.js.
+const SEGS = window.SEGS;
+const LAST = SEGS[SEGS.length - 1];
+const ANCH = [[0, 0], ...SEGS.map(s => [s[0], s[2]]), [LAST[1] + .2, 37.2]];
+const warpBy = (t, i, j) => {
+  if (t <= ANCH[0][i]) return ANCH[0][j];
+  for (let n = 1; n < ANCH.length; n++) if (t < ANCH[n][i]) {
+    const a = ANCH[n - 1], b = ANCH[n];
+    return a[j] + (b[j] - a[j]) * (t - a[i]) / (b[i] - a[i]);
+  }
+  const e = ANCH[ANCH.length - 1]; return e[j] + (t - e[i]);
+};
+const warp = t => warpBy(t, 0, 1);       // real time -> storyboard time
+const CAPS = [];
+for (const [a, b, , chunks] of SEGS) {
+  const total = chunks.join('').length; let at = a;
+  chunks.forEach((c, n) => {
+    const d = (b - a) * c.length / total;
+    CAPS.push([at, n === chunks.length - 1 ? b + .12 : at + d, c]); at += d;
+  });
+}
+const DURATION = LAST[1] + .2 + 3.2;     // end card holds for 3.2s
 
 // ---------- scenes ----------
 function sceneRoom(t, o) {
@@ -299,7 +306,8 @@ function ring(x, y, r, k) {
   return `<circle cx="${x}" cy="${y}" r="${r * lerp(1.5, 1, k)}" fill="none" stroke="${C.goldHi}" stroke-width="12" stroke-dasharray="26 16" opacity="${k}"/>`;
 }
 
-function frame(t) {
+function frame(real) {
+  const t = warp(real);
   let bg = '', fg = '', crest = null;
 
   if (t < 6.2) {                                   // hook
@@ -364,7 +372,7 @@ function frame(t) {
     fg += label('Free', 700, 250, { size: 60, k: pop(t, 29.25) * fk, stroke: '#3fa24d' }) + badge(815, 202, pop(t, 29.5) * fk, true, 34);
     fg += label('All Levels', 740, 385, { size: 60, k: pop(t, 30.0) * fk, stroke: '#3fa24d' }) + badge(940, 337, pop(t, 30.25) * fk, true, 34);
     fg += ring(152, 1090, 92, seg(t, 31.7, 31.9) * (1 - seg(t, 33.8, 34.0)));
-    fg += ring(540, 1025, 110, seg(t, 33.0, 33.2) * (1 - seg(t, 33.8, 34.0)));
+    fg += ring(540, 1025, 110, seg(t, 32.5, 32.7) * (1 - seg(t, 33.8, 34.0)));
     fg += label('Arm Occupied', 430, 210, { size: 74, k: pop(t, 34.0) }) + badge(840, 210, pop(t, 34.2), true, 62);
     fg += label('Hands Visible', 540, 365, { size: 74, k: pop(t, 35.5) });
   } else {                                         // end card
@@ -379,8 +387,8 @@ function frame(t) {
       + l('88risers.com', 1740, 52, '#fff', 37.9);
   }
 
-  const cap = CAPS.find(c => t >= c[0] && t < c[1]);
-  if (cap) fg += caption(cap[2], easeOut(seg(t, cap[0], cap[0] + .1)), t >= 26.6 && t < 37.2 ? 1540 : 1335);
+  const cap = CAPS.find(c => real >= c[0] && real < c[1]);
+  if (cap) fg += caption(cap[2], easeOut(seg(real, cap[0], cap[0] + .1)), t >= 26.6 && t < 37.2 ? 1540 : 1335);
   return { bg, fg, crest };
 }
 
